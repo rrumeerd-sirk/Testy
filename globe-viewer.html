@@ -342,16 +342,13 @@
                 skyBox: false,
                 skyAtmosphere: false
             });
-            
-            // Add OSM imagery manually
+            // Add satellite imagery (Esri World Imagery)
             viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
-                url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-                subdomains: ['a', 'b', 'c'],
-                credit: '© OpenStreetMap contributors',
-                maximumLevel: 19
+                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                credit: '© Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+                maximumLevel: 23
             }));
-            
-            // Add OSM Buildings
+
             msg.textContent = '3D gebouwen laden...';
             try {
                 const buildings = await Cesium.createOsmBuildingsAsync();
