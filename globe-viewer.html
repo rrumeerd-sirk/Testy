@@ -101,7 +101,7 @@
             <label style="display:block; margin-bottom: 8px; font-weight:600; font-size:12px;">🏗️ Gebouw-stijl</label>
             <select id="buildingStyle" onchange="changeBuildingStyle(this.value)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
                 <option value="osm">OSM Buildings (kleuren per type)</option>
-                <option value="osm-height">OSM Buildings (met hoogte)</option>
+                <option value="osm-height" selected>OSM Buildings (met hoogte)</option>
                 <option value="photorealistic">🌍 Photorealistic 3D Tiles (vereist token)</option>
                 <option value="none">Geen gebouwen</option>
             </select>
@@ -368,8 +368,18 @@
 
             msg.textContent = '3D gebouwen laden...';
             try {
+                // OSM Buildings work without Ion token - temporarily clear it
+                const savedToken = Cesium.Ion.defaultAccessToken;
+                Cesium.Ion.defaultAccessToken = '';
+                
                 const buildings = await Cesium.createOsmBuildingsAsync();
+                
+                // Restore token for any subsequent Ion usage
+                Cesium.Ion.defaultAccessToken = savedToken;
+                
                 viewer.scene.primitives.add(buildings);
+                currentBuildings = buildings; // Track for style switching
+                styleOsmBuildings(buildings, true); // Apply height style by default
                 console.log('OSM Buildings loaded');
             } catch (e) {
                 console.warn('OSM Buildings failed:', e);
