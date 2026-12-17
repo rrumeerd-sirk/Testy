@@ -96,6 +96,21 @@
     <div id="filterPanel" style="display:none;">
         <h4>🔍 Filters</h4>
         <input type="text" id="searchInput" placeholder="Zoek op naam, adres of categorie...">
+        
+        <div style="margin: 12px 0; padding: 10px; background: #f8f9fa; border-radius: 6px;">
+            <label style="display:block; margin-bottom: 8px; font-weight:600; font-size:12px;">🏗️ Gebouw-stijl</label>
+            <select id="buildingStyle" onchange="changeBuildingStyle(this.value)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
+                <option value="osm">OSM Buildings (kleuren per type)</option>
+                <option value="osm-height">OSM Buildings (met hoogte)</option>
+                <option value="photorealistic">🌍 Photorealistic 3D Tiles (vereist token)</option>
+                <option value="none">Geen gebouwen</option>
+            </select>
+            <div id="tokenInput" style="display:none; margin-top:8px;">
+                <input type="text" id="cesiumToken" placeholder="Cesium Ion token" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px; box-sizing:border-box;">
+                <button onclick="loadPhotorealistic()" style="width:100%; margin-top:6px; padding:6px; background:#3498db; color:white; border:none; border-radius:4px; font-size:12px;">Laad Photorealistic</button>
+            </div>
+        </div>
+        
         <div id="categoryFilters"></div>
         <button class="btn-clear" onclick="clearFilters()">Filters wissen</button>
     </div>
@@ -124,6 +139,8 @@
         let hoveredEntity = null;
         let categories = new Set();
         let activeCategories = new Set();
+        let currentBuildings = null;
+        let buildingStyle = 'osm-height';
         
         // ========== INIT ==========
         function init() {
@@ -320,7 +337,7 @@
             msg.textContent = 'Cesium laden...';
             
             // Disable Cesium Ion completely BEFORE creating viewer
-            Cesium.Ion.defaultAccessToken = '';
+            Cesium.Ion.defaultAccessToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6IkRWSm1oMmxWNHJtV3BFZWciLCJqdGkiOiI3NTc1YzdhNy1mYWU2LTQ2NjEtOTk0YS1jNGRiMTkwODYxOTIiLCJpZCI6NTY0MzM1LCJpc3MiOiJodHRwczovL2FwaS5jZXNpdW0uY29tIiwiYXVkIjoidW5kZWZpbmVkX2RlZmF1bHQiLCJpYXQiOjE3OTY2NjM5MzN9.SeYmAnYTxYaFn0t5962wbfmgYsZLCPt1JCjhRKwrJfI';
             Cesium.Ion.defaultServer = undefined;
             
             // Create minimal viewer with NO terrain, NO default imagery
@@ -427,6 +444,120 @@
             activeCategories = new Set(categories);
             document.querySelectorAll('#categoryFilters input[type="checkbox"]').forEach(cb => cb.checked = true);
             applyFilters();
+        }
+        
+        // ========== BUILDING STYLES ==========
+        async function loadBuildingStyle(style) {
+            const msg = document.getElementById('loadMsg');
+            
+            // Remove existing buildings
+            if (currentBuildings) {
+                viewer.scene.primitives.remove(currentBuildings);
+                currentBuildings = null;
+            }
+            
+            buildingStyle = style;
+            msg.textContent = '3D gebouwen laden...';
+            
+            try {
+                if (style === 'osm') {
+                    // OSM Buildings with color by type
+                    currentBuildings = await Cesium.createOsmBuildingsAsync();
+                    styleOsmBuildings(currentBuildings, false);
+                    viewer.scene.primitives.add(currentBuildings);
+                    
+                } else if (style === 'osm-height') {
+                    // OSM Buildings with real heights
+                    currentBuildings = await Cesium.createOsmBuildingsAsync();
+                    styleOsmBuildings(currentBuildings, true);
+                    viewer.scene.primitives.add(currentBuildings);
+                    
+                } else if (style === 'photorealistic') {
+                    // Photorealistic 3D Tiles (requires Cesium Ion token)
+                    const token = document.getElementById('cesiumToken').value || Cesium.Ion.defaultAccessToken;
+                    if (!token) {
+                        alert('Cesium Ion token vereist voor Photorealistic 3D Tiles.\n\nKrijg gratis token op: https://cesium.com/ion/\n\nVul token in bovenin en klik "Laad Photorealistic"');
+                        document.getElementById('buildingStyle').value = 'osm-height';
+                        return loadBuildingStyle('osm-height');
+                    }
+                    currentBuildings = await Cesium.createOsmBuildingsAsync(); // fallback
+                    // Try photorealistic
+                    try {
+                        const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275203, { // Photorealistic 3D Tiles asset
+                            maximumScreenSpaceError: 2,
+                            cullWithChildrenBounds: true
+                        });
+                        viewer.scene.primitives.add(tileset);
+                        currentBuildings = tileset;
+                        // Zoom to Netherlands
+                        viewer.camera.flyTo({
+                            destination: Cesium.Cartesian3.fromDegrees(5.5, 52.2, 1500000)
+                        });
+                    } catch (e) {
+                        console.warn('Photorealistic failed, using OSM:', e);
+                        styleOsmBuildings(currentBuildings, true);
+                        viewer.scene.primitives.add(currentBuildings);
+                    }
+                }
+                console.log('Buildings loaded:', style);
+            } catch (e) {
+                console.warn('Buildings failed:', e);
+            }
+        }
+        
+        function styleOsmBuildings(buildings, useHeight) {
+            // Color buildings by type/category using OSM tags
+            buildings.style = new Cesium.Cesium3DTileStyle({
+                color: {
+                    conditions: [
+                        // Residential - warm orange/red
+                        ['${feature["building"] === "residential" || feature["building"] === "apartments" || feature["building"] === "house"}', 'color("#d97706", 0.9)'],
+                        // Commercial - blue
+                        ['${feature["building"] === "commercial" || feature["building"] === "office" || feature["building"] === "retail"}', 'color("#2563eb", 0.9)'],
+                        // Industrial - gray
+                        ['${feature["building"] === "industrial" || feature["building"] === "warehouse"}', 'color("#6b7280", 0.9)'],
+                        // Public/Civic - purple
+                        ['${feature["building"] === "civic" || feature["building"] === "government" || feature["building"] === "hospital" || feature["building"] === "school" || feature["building"] === "university"}', 'color("#7c3aed", 0.9)'],
+                        // Religious - gold
+                        ['${feature["building"] === "church" || feature["building"] === "mosque" || feature["building"] === "synagogue" || feature["building"] === "temple"}', 'color("#f59e0b", 0.9)'],
+                        // Hotels - pink
+                        ['${feature["building"] === "hotel"}', 'color("#ec4899", 0.9)'],
+                        // Sports - green
+                        ['${feature["building"] === "stadium" || feature["building"] === "sports_centre" || feature["building"] === "grandstand"}', 'color("#16a34a", 0.9)'],
+                        // Transport - dark blue
+                        ['${feature["building"] === "train_station" || feature["building"] === "transportation"}', 'color("#1e3a8a", 0.9)'],
+                        // Default - nice warm gray
+                        ['true', 'color("#8b7355", 0.85)']
+                    ]
+                },
+                meta: {
+                    description: 'Building colored by type: ${feature["building"]}'
+                }
+            });
+            
+            // Enable height extrusion if requested
+            if (useHeight) {
+                buildings.style.height = '${Number(feature["height"]) || Number(feature["building:levels"]) * 3 || 10}';
+                buildings.style.extrudedHeight = '${Number(feature["height"]) || Number(feature["building:levels"]) * 3 || 10}';
+            }
+        }
+        
+        function changeBuildingStyle(style) {
+            const tokenInput = document.getElementById('tokenInput');
+            if (style === 'photorealistic') {
+                tokenInput.style.display = 'block';
+            } else {
+                tokenInput.style.display = 'none';
+            }
+            loadBuildingStyle(style);
+        }
+        
+        function loadPhotorealistic() {
+            const token = document.getElementById('cesiumToken').value.trim();
+            if (token) {
+                Cesium.Ion.defaultAccessToken = token;
+                loadBuildingStyle('photorealistic');
+            }
         }
         
         async function createEntities() {
