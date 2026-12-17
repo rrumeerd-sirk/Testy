@@ -102,7 +102,6 @@
             <select id="buildingStyle" onchange="changeBuildingStyle(this.value)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
                 <option value="osm">OSM Buildings (kleuren per type)</option>
                 <option value="osm-height" selected>OSM Buildings (met hoogte)</option>
-                <option value="photorealistic">🌍 Google Photorealistic 3D Tiles (gratis)</option>
                 <option value="none">Geen gebouwen</option>
             </select>
         </div>
@@ -480,29 +479,9 @@
                     styleOsmBuildings(currentBuildings, style === 'osm-height');
                     viewer.scene.primitives.add(currentBuildings);
                     
-                } else if (style === 'photorealistic') {
-                    // Photorealistic 3D Tiles - use Google Photorealistic 3D Tiles (free, no token needed)
-                    try {
-                        const tileset = await Cesium.Cesium3DTileset.fromUrl(
-                            'https://tile.googleapis.com/v1/3dtiles/root.json?key=AIzaSyD_vO1cU0iLZZG1qN7J8YyPQzq8bM5KqE0',
-                            {
-                                maximumScreenSpaceError: 2,
-                                cullWithChildrenBounds: true
-                            }
-                        );
-                        viewer.scene.primitives.add(tileset);
-                        currentBuildings = tileset;
-                        // Fly to Netherlands
-                        viewer.camera.flyTo({
-                            destination: Cesium.Cartesian3.fromDegrees(5.5, 52.2, 1500000)
-                        });
-                        console.log('Google Photorealistic 3D Tiles loaded');
-                    } catch (e) {
-                        console.warn('Google Photorealistic 3D Tiles failed:', e);
-                        alert('Photorealistic 3D Tiles laden mislukt. Probeer "OSM Buildings (met hoogte)" voor gebouwen met hoogte.');
-                        document.getElementById('buildingStyle').value = 'osm-height';
-                        return loadBuildingStyle('osm-height');
-                    }
+                } else if (style === 'none') {
+                    // No buildings - already handled by removing currentBuildings above
+                    console.log('No buildings style selected');
                 }
                 console.log('Buildings loaded:', style);
             } catch (e) {
