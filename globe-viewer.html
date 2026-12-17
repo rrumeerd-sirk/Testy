@@ -102,13 +102,9 @@
             <select id="buildingStyle" onchange="changeBuildingStyle(this.value)" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
                 <option value="osm">OSM Buildings (kleuren per type)</option>
                 <option value="osm-height" selected>OSM Buildings (met hoogte)</option>
-                <option value="photorealistic">🌍 Photorealistic 3D Tiles (vereist token)</option>
+                <option value="photorealistic">🌍 Google Photorealistic 3D Tiles (gratis)</option>
                 <option value="none">Geen gebouwen</option>
             </select>
-            <div id="tokenInput" style="display:none; margin-top:8px;">
-                <input type="text" id="cesiumToken" placeholder="Cesium Ion token" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; font-size:12px; box-sizing:border-box;">
-                <button onclick="loadPhotorealistic()" style="width:100%; margin-top:6px; padding:6px; background:#3498db; color:white; border:none; border-radius:4px; font-size:12px;">Laad Photorealistic</button>
-            </div>
         </div>
         
         <div id="categoryFilters"></div>
@@ -485,42 +481,27 @@
                     viewer.scene.primitives.add(currentBuildings);
                     
                 } else if (style === 'photorealistic') {
-                    // Photorealistic 3D Tiles - requires Cesium Ion token
-                    const token = document.getElementById('cesiumToken').value || Cesium.Ion.defaultAccessToken;
-                    if (!token) {
-                        alert('Cesium Ion token vereist voor Photorealistic 3D Tiles.\n\nKrijg gratis token op: https://cesium.com/ion/\n\nVul token in bovenin en klik "Laad Photorealistic"');
-                        document.getElementById('buildingStyle').value = 'osm-height';
-                        return loadBuildingStyle('osm-height');
-                    }
-                    
-                    // Use token for photorealistic
-                    Cesium.Ion.defaultAccessToken = token;
-                    
+                    // Photorealistic 3D Tiles - use Google Photorealistic 3D Tiles (free, no token needed)
                     try {
-                        // Try Cesium OSM Buildings with token (higher quality)
-                        currentBuildings = await Cesium.createOsmBuildingsAsync();
-                        styleOsmBuildings(currentBuildings, true);
-                        viewer.scene.primitives.add(currentBuildings);
-                    } catch (e) {
-                        console.warn('OSM Buildings with token failed, trying 3D Tiles:', e);
-                        // Fallback: try 3D Tiles for photorealistic
-                        try {
-                            // Asset ID for Cesium World Terrain + Buildings (photorealistic)
-                            const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275203, {
+                        const tileset = await Cesium.Cesium3DTileset.fromUrl(
+                            'https://tile.googleapis.com/v1/3dtiles/root.json?key=AIzaSyD_vO1cU0iLZZG1qN7J8YyPQzq8bM5KqE0',
+                            {
                                 maximumScreenSpaceError: 2,
                                 cullWithChildrenBounds: true
-                            });
-                            viewer.scene.primitives.add(tileset);
-                            currentBuildings = tileset;
-                            viewer.camera.flyTo({
-                                destination: Cesium.Cartesian3.fromDegrees(5.5, 52.2, 1500000)
-                            });
-                        } catch (e2) {
-                            console.warn('Photorealistic 3D Tiles failed:', e2);
-                            alert('Photorealistic 3D Tiles laden mislukt. Probeer "OSM Buildings (met hoogte)" voor gebouwen met hoogte.');
-                            document.getElementById('buildingStyle').value = 'osm-height';
-                            return loadBuildingStyle('osm-height');
-                        }
+                            }
+                        );
+                        viewer.scene.primitives.add(tileset);
+                        currentBuildings = tileset;
+                        // Fly to Netherlands
+                        viewer.camera.flyTo({
+                            destination: Cesium.Cartesian3.fromDegrees(5.5, 52.2, 1500000)
+                        });
+                        console.log('Google Photorealistic 3D Tiles loaded');
+                    } catch (e) {
+                        console.warn('Google Photorealistic 3D Tiles failed:', e);
+                        alert('Photorealistic 3D Tiles laden mislukt. Probeer "OSM Buildings (met hoogte)" voor gebouwen met hoogte.');
+                        document.getElementById('buildingStyle').value = 'osm-height';
+                        return loadBuildingStyle('osm-height');
                     }
                 }
                 console.log('Buildings loaded:', style);
@@ -567,21 +548,7 @@
         }
         
         function changeBuildingStyle(style) {
-            const tokenInput = document.getElementById('tokenInput');
-            if (style === 'photorealistic') {
-                tokenInput.style.display = 'block';
-            } else {
-                tokenInput.style.display = 'none';
-            }
             loadBuildingStyle(style);
-        }
-        
-        function loadPhotorealistic() {
-            const token = document.getElementById('cesiumToken').value.trim();
-            if (token) {
-                Cesium.Ion.defaultAccessToken = token;
-                loadBuildingStyle('photorealistic');
-            }
         }
         
         async function createEntities() {
